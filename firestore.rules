@@ -1,0 +1,247 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidTicketCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 20 && code.matches('^MBG-[A-Z0-9]{6,12}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'fdntyone@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation helpers
+    function isValidSppgUnit(data) {
+      return data.keys().hasAll(['sppgId', 'slug', 'name', 'schoolName', 'requireClassPin', 'updatedAt'])
+        && data.keys().hasOnly(['sppgId', 'slug', 'name', 'schoolName', 'address', 'requireClassPin', 'classPinHash', 'blacklistWords', 'updatedAt'])
+        && isValidId(data.sppgId)
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120
+        && (!data.keys().hasAny(['address']) || (data.address is string && data.address.size() <= 200))
+        && data.requireClassPin is bool
+        && (!data.keys().hasAny(['classPinHash']) || (data.classPinHash is string && data.classPinHash.size() <= 128))
+        && (!data.keys().hasAny(['blacklistWords']) || (data.blacklistWords is list && data.blacklistWords.size() <= 50 && (data.blacklistWords.size() == 0 || (data.blacklistWords[0] is string && data.blacklistWords[0].size() <= 40))))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReactionCounts(rc) {
+      return rc is map
+        && rc.keys().hasAll(['gasabar', 'enak', 'porsi_pas', 'kurang_pas'])
+        && rc.keys().hasOnly(['gasabar', 'enak', 'porsi_pas', 'kurang_pas'])
+        && rc.gasabar is int && rc.gasabar >= 0 && rc.gasabar <= 1000000
+        && rc.enak is int && rc.enak >= 0 && rc.enak <= 1000000
+        && rc.porsi_pas is int && rc.porsi_pas >= 0 && rc.porsi_pas <= 1000000
+        && rc.kurang_pas is int && rc.kurang_pas >= 0 && rc.kurang_pas <= 1000000;
+    }
+
+    function isValidMenu(data) {
+      return data.keys().hasAll(['sppgId', 'date', 'title', 'components', 'allergens', 'stage', 'photoUrls', 'reactionCounts', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sppgId', 'date', 'title', 'components', 'calories', 'proteinGrams', 'allergens', 'stage', 'photoUrls', 'notes', 'reactionCounts', 'createdAt', 'updatedAt'])
+        && isValidId(data.sppgId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.components is list && data.components.size() >= 1 && data.components.size() <= 12 && data.components[0] is string && data.components[0].size() <= 80
+        && (!data.keys().hasAny(['calories']) || (data.calories is number && data.calories >= 0 && data.calories <= 5000))
+        && (!data.keys().hasAny(['proteinGrams']) || (data.proteinGrams is number && data.proteinGrams >= 0 && data.proteinGrams <= 500))
+        && data.allergens is list && data.allergens.size() <= 10 && (data.allergens.size() == 0 || (data.allergens[0] is string && data.allergens[0].size() <= 40))
+        && data.stage in ['scheduled', 'photo_ready']
+        && data.photoUrls is list && data.photoUrls.size() <= 3 && (data.photoUrls.size() == 0 || (data.photoUrls[0] is string && data.photoUrls[0].size() <= 300))
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 300))
+        && isValidReactionCounts(data.reactionCounts)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isSingleReactionIncrement(oldRc, newRc) {
+      return (
+        (newRc.gasabar == oldRc.gasabar + 1 && newRc.enak == oldRc.enak && newRc.porsi_pas == oldRc.porsi_pas && newRc.kurang_pas == oldRc.kurang_pas) ||
+        (newRc.enak == oldRc.enak + 1 && newRc.gasabar == oldRc.gasabar && newRc.porsi_pas == oldRc.porsi_pas && newRc.kurang_pas == oldRc.kurang_pas) ||
+        (newRc.porsi_pas == oldRc.porsi_pas + 1 && newRc.gasabar == oldRc.gasabar && newRc.enak == oldRc.enak && newRc.kurang_pas == oldRc.kurang_pas) ||
+        (newRc.kurang_pas == oldRc.kurang_pas + 1 && newRc.gasabar == oldRc.gasabar && newRc.enak == oldRc.enak && newRc.porsi_pas == oldRc.porsi_pas)
+      );
+    }
+
+    function isValidMenuReaction(data) {
+      return data.keys().hasAll(['sppgId', 'menuId', 'deviceId', 'reactionType', 'createdAt'])
+        && data.keys().hasOnly(['sppgId', 'menuId', 'deviceId', 'reactionType', 'createdAt'])
+        && isValidId(data.sppgId)
+        && isValidId(data.menuId)
+        && isValidId(data.deviceId)
+        && data.reactionType in ['gasabar', 'enak', 'porsi_pas', 'kurang_pas']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['sppgId', 'menuId', 'nickname', 'className', 'content', 'flagCount', 'flaggedByDevices', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sppgId', 'menuId', 'nickname', 'className', 'content', 'adminReplyText', 'adminReplyAt', 'flagCount', 'flaggedByDevices', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.sppgId)
+        && isValidId(data.menuId)
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 40
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 20
+        && data.content is string && data.content.size() >= 2 && data.content.size() <= 500
+        && (!data.keys().hasAny(['adminReplyText']) || (data.adminReplyText is string && data.adminReplyText.size() <= 500))
+        && (!data.keys().hasAny(['adminReplyAt']) || data.adminReplyAt is timestamp)
+        && data.flagCount is int && data.flagCount >= 0 && data.flagCount <= 1000
+        && data.flaggedByDevices is list && data.flaggedByDevices.size() <= 50 && (data.flaggedByDevices.size() == 0 || (data.flaggedByDevices[0] is string && data.flaggedByDevices[0].size() <= 64))
+        && data.status in ['visible', 'hidden']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncidentReport(data) {
+      return data.keys().hasAll(['ticketCode', 'sppgId', 'menuId', 'menuDate', 'menuTitle', 'nickname', 'className', 'category', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ticketCode', 'sppgId', 'menuId', 'menuDate', 'menuTitle', 'nickname', 'className', 'category', 'description', 'photoUrl', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidTicketCode(data.ticketCode)
+        && isValidId(data.sppgId)
+        && isValidId(data.menuId)
+        && data.menuDate is string && data.menuDate.size() == 10 && data.menuDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.menuTitle is string && data.menuTitle.size() >= 2 && data.menuTitle.size() <= 120
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 40
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 20
+        && data.category in ['Makanan Basi/Berbau', 'Kemasan Rusak', 'Porsi Kurang', 'Salah Menu', 'Benda Asing', 'Lainnya']
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1000
+        && (!data.keys().hasAny(['photoUrl']) || (data.photoUrl is string && data.photoUrl.size() <= 300))
+        && data.status in ['Menunggu Dicek', 'Sedang Dicek', 'Selesai Ditindaklanjuti']
+        && (!data.keys().hasAny(['adminNote']) || (data.adminNote is string && data.adminNote.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'sppgId', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'sppgId', 'displayName', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isValidId(data.sppgId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    // Collection match rules
+    match /sppg_units/{sppgId} {
+      allow get: if isValidId(sppgId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(sppgId) && isValidSppgUnit(incoming()) && incoming().sppgId == sppgId && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(sppgId) && isValidSppgUnit(incoming()) && incoming().sppgId == existing().sppgId && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(sppgId);
+    }
+
+    match /menus/{menuId} {
+      allow get: if isValidId(menuId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(menuId)
+        && isValidMenu(incoming())
+        && exists(/databases/$(database)/documents/sppg_units/$(incoming().sppgId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(menuId) && isValidMenu(incoming()) && incoming().createdAt == existing().createdAt && incoming().sppgId == existing().sppgId && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['reactionCounts', 'updatedAt'])
+          && isSingleReactionIncrement(existing().reactionCounts, incoming().reactionCounts)
+        )
+      );
+      allow delete: if isAdmin() && isValidId(menuId);
+    }
+
+    match /menu_reactions/{reactionId} {
+      allow get: if isValidId(reactionId);
+      allow list: if isAdmin();
+      allow create: if isValidId(reactionId)
+        && isValidMenuReaction(incoming())
+        && reactionId == incoming().menuId + '_' + incoming().deviceId
+        && exists(/databases/$(database)/documents/menus/$(incoming().menuId))
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/menus/$(incoming().menuId)).data.updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(reactionId);
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId);
+      allow list: if true;
+      allow create: if isValidId(commentId)
+        && isValidComment(incoming())
+        && exists(/databases/$(database)/documents/menus/$(incoming().menuId))
+        && incoming().flagCount == 0
+        && incoming().flaggedByDevices.size() == 0
+        && incoming().status == 'visible'
+        && !incoming().keys().hasAny(['adminReplyText', 'adminReplyAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(commentId) && isValidComment(incoming()) && incoming().createdAt == existing().createdAt && incoming().menuId == existing().menuId && incoming().sppgId == existing().sppgId && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['flagCount', 'flaggedByDevices', 'status', 'updatedAt'])
+          && incoming().flagCount == existing().flagCount + 1
+          && incoming().flaggedByDevices.size() == existing().flaggedByDevices.size() + 1
+          && incoming().flaggedByDevices.hasAll(existing().flaggedByDevices)
+          && (incoming().flagCount >= 3 ? incoming().status == 'hidden' : incoming().status == existing().status)
+        )
+      );
+      allow delete: if isAdmin() && isValidId(commentId);
+    }
+
+    match /incident_reports/{reportId} {
+      // Private reports: students can ONLY fetch by exact high-entropy ticket code; listing is restricted to admins
+      allow get: if isAdmin() || isValidTicketCode(reportId);
+      allow list: if isAdmin();
+      allow create: if isValidTicketCode(reportId)
+        && isValidIncidentReport(incoming())
+        && reportId == incoming().ticketCode
+        && exists(/databases/$(database)/documents/menus/$(incoming().menuId))
+        && incoming().status == 'Menunggu Dicek'
+        && !incoming().keys().hasAny(['adminNote'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidTicketCode(reportId)
+        && isValidIncidentReport(incoming())
+        && incoming().ticketCode == existing().ticketCode
+        && incoming().sppgId == existing().sppgId
+        && incoming().menuId == existing().menuId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidTicketCode(reportId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isAdmin() || (isEmailVerified() && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+  }
+}

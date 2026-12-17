@@ -1,0 +1,346 @@
+{
+  "entities": {
+    "SppgUnit": {
+      "title": "SppgUnit",
+      "description": "Unit SPPG dan sekolah mitra dalam arsitektur multi-tenant SiMBG.",
+      "type": "object",
+      "properties": {
+        "sppgId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "requireClassPin": {
+          "type": "boolean"
+        },
+        "classPinHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "blacklistWords": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sppgId", "slug", "name", "schoolName", "requireClassPin", "updatedAt"]
+    },
+    "Menu": {
+      "title": "Menu",
+      "description": "Menu Makan Bergizi Gratis harian dua tahap (jadwal lalu foto asli).",
+      "type": "object",
+      "properties": {
+        "sppgId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "components": {
+          "type": "array"
+        },
+        "calories": {
+          "type": "number"
+        },
+        "proteinGrams": {
+          "type": "number"
+        },
+        "allergens": {
+          "type": "array"
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["scheduled", "photo_ready"]
+        },
+        "photoUrls": {
+          "type": "array"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "reactionCounts": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sppgId", "date", "title", "components", "allergens", "stage", "photoUrls", "reactionCounts", "createdAt", "updatedAt"]
+    },
+    "MenuReaction": {
+      "title": "MenuReaction",
+      "description": "Reaksi cepat satu ketuk per perangkat per menu.",
+      "type": "object",
+      "properties": {
+        "sppgId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "menuId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "reactionType": {
+          "type": "string",
+          "enum": ["gasabar", "enak", "porsi_pas", "kurang_pas"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sppgId", "menuId", "deviceId", "reactionType", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Komentar siswa pada menu harian dengan moderasi dan pelaporan komunitas.",
+      "type": "object",
+      "properties": {
+        "sppgId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "menuId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "content": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 500
+        },
+        "adminReplyText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "adminReplyAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "flagCount": {
+          "type": "number"
+        },
+        "flaggedByDevices": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["visible", "hidden"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sppgId", "menuId", "nickname", "className", "content", "flagCount", "flaggedByDevices", "status", "createdAt", "updatedAt"]
+    },
+    "IncidentReport": {
+      "title": "IncidentReport",
+      "description": "Laporan kendala makanan privat antara pelapor dan Admin SPPG dengan kode tiket.",
+      "type": "object",
+      "properties": {
+        "ticketCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^MBG-[A-Z0-9]{6,12}$"
+        },
+        "sppgId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "menuId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "menuDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "menuTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Makanan Basi/Berbau",
+            "Kemasan Rusak",
+            "Porsi Kurang",
+            "Salah Menu",
+            "Benda Asing",
+            "Lainnya"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu Dicek", "Sedang Dicek", "Selesai Ditindaklanjuti"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ticketCode", "sppgId", "menuId", "menuDate", "menuTitle", "nickname", "className", "category", "description", "status", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Daftar Admin SPPG terverifikasi yang terikat pada sppgId.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "sppgId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "sppgId", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/sppg_units/{sppgId}": {
+      "schema": { "$ref": "#/entities/SppgUnit" },
+      "description": "Profil unit SPPG & sekolah mitra beserta konfigurasi PIN kelas & daftar kata terlarang."
+    },
+    "/menus/{menuId}": {
+      "schema": { "$ref": "#/entities/Menu" },
+      "description": "Menu harian dua tahap dan rekap penghitung reaksi cepat."
+    },
+    "/menu_reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/MenuReaction" },
+      "description": "Rekam reaksi cepat siswa per perangkat per menu untuk mencegah duplikasi."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Komentar publik siswa pada menu harian beserta balasan SPPG dan status moderasi."
+    },
+    "/incident_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/IncidentReport" },
+      "description": "Laporan kendala makanan privat yang dilacak berdasarkan Kode Tiket unik."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Akun Admin SPPG yang berwenang mengelola menu, komentar, tiket laporan, dan unit."
+    }
+  }
+}

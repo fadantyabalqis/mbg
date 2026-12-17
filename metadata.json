@@ -1,0 +1,6 @@
+{
+  "name": "SiMBG",
+  "description": "Sistem Informasi Makan Bergizi Gratis: papan menu harian dua tahap, reaksi cepat siswa, dan pelaporan kendala makanan untuk sekolah dan SPPG.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
